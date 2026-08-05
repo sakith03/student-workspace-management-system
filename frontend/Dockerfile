@@ -7,7 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --silent
 
 ARG VITE_API_URL
-ENV VITE_API_URL=${VITE_API_URL:-http://development-default.openchoreoapis.localhost:19080/backend-lm-endpoint-1}
+ENV VITE_API_URL=${VITE_API_URL}
  
 # Copy source and build
 COPY . .

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StudentWorkload.API.Hubs;
@@ -23,10 +24,44 @@ using StudentWorkload.Infrastructure.Modules.Chatbot;
 var builder = WebApplication.CreateBuilder(args);
 
 // ─── Database Configuration ─────────────────────────
-var connectionString =
-    Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new Exception("ConnectionStrings:DefaultConnection not set");
+string RequiredDbValue(string key)
+{
+    var value = builder.Configuration[key];
+
+    return !string.IsNullOrWhiteSpace(value)
+        ? value
+        : throw new InvalidOperationException($"Missing database setting: {key}");
+}
+
+string connectionString;
+
+// DB_PASSWORD alone remains compatible with the existing Compose setup.
+string[] resourceKeys = ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER"];
+
+if (resourceKeys.Any(key => builder.Configuration[key] is not null))
+{
+    var portValue = RequiredDbValue("DB_PORT");
+
+    if (!int.TryParse(portValue, out var port) || port < 1 || port > 65535)
+        throw new InvalidOperationException("DB_PORT must be between 1 and 65535.");
+
+    connectionString = new SqlConnectionStringBuilder
+    {
+        DataSource = $"tcp:{RequiredDbValue("DB_HOST").Trim()},{port}",
+        InitialCatalog = RequiredDbValue("DB_NAME"),
+        UserID = RequiredDbValue("DB_USER"),
+        Password = RequiredDbValue("DB_PASSWORD"),
+        Encrypt = true,
+        TrustServerCertificate = true
+    }.ConnectionString;
+}
+else
+{
+    connectionString =
+        builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException(
+            "Configure the DB_* variables or ConnectionStrings:DefaultConnection.");
+}
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
